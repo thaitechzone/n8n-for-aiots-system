@@ -1,0 +1,100 @@
+services:
+  # ─────────────────────────────────────────────
+  # n8n — Workflow automation
+  # ─────────────────────────────────────────────
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: n8n
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      # --- Host / Webhook (ngrok public URL) ---
+      - N8N_HOST=${N8N_HOST:-localhost}
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - N8N_LISTEN_ADDRESS=0.0.0.0
+      # WEBHOOK_URL ทำให้ n8n สร้าง URL ของ webhook เป็นโดเมน ngrok
+      - WEBHOOK_URL=https://${NGROK_DOMAIN}
+      - N8N_EDITOR_BASE_URL=https://${NGROK_DOMAIN}
+      # --- Security ---
+      - N8N_BASIC_AUTH_ACTIVE=${N8N_BASIC_AUTH_ACTIVE:-false}
+      - N8N_BASIC_AUTH_USER=${N8N_BASIC_AUTH_USER:-admin}
+      - N8N_BASIC_AUTH_PASSWORD=${N8N_BASIC_AUTH_PASSWORD:-changeme}
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY}
+      # --- General ---
+      - GENERIC_TIMEZONE=${TZ:-Asia/Bangkok}
+      - TZ=${TZ:-Asia/Bangkok}
+      - N8N_RUNNERS_ENABLED=true
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - N8N_PERSONALIZATION_ENABLED=false
+    volumes:
+      - n8n_data:/home/node/.n8n
+      # โฟลเดอร์ไว้แชร์ไฟล์เข้า/ออกจาก workflow
+      - ./n8n/files:/files
+    networks:
+      - aiot_net
+    depends_on:
+      - mosquitto
+
+  # ─────────────────────────────────────────────
+  # Node-RED — IoT flow programming
+  # ─────────────────────────────────────────────
+  nodered:
+    image: nodered/node-red:latest
+    container_name: nodered
+    restart: unless-stopped
+    ports:
+      - "1880:1880"
+    environment:
+      - TZ=${TZ:-Asia/Bangkok}
+    volumes:
+      - nodered_data:/data
+    networks:
+      - aiot_net
+    depends_on:
+      - mosquitto
+
+  # ─────────────────────────────────────────────
+  # Mosquitto — MQTT Broker
+  # ─────────────────────────────────────────────
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: mosquitto
+    restart: unless-stopped
+    ports:
+      - "1883:1883"   # MQTT
+      - "9001:9001"   # MQTT over WebSocket
+    volumes:
+      - ./mosquitto/config:/mosquitto/config
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_log:/mosquitto/log
+    networks:
+      - aiot_net
+
+  # ─────────────────────────────────────────────
+  # Ngrok — Public tunnel สำหรับ n8n webhook
+  # ─────────────────────────────────────────────
+  ngrok:
+    image: ngrok/ngrok:latest
+    container_name: ngrok
+    restart: unless-stopped
+    command: http --url=https://${NGROK_DOMAIN} n8n:5678
+    environment:
+      - NGROK_AUTHTOKEN=${NGROK_AUTHTOKEN}
+    ports:
+      - "4040:4040"   # ngrok web inspector -> http://localhost:4040
+    networks:
+      - aiot_net
+    depends_on:
+      - n8n
+
+networks:
+  aiot_net:
+    driver: bridge
+
+volumes:
+  n8n_data:
+  nodered_data:
+  mosquitto_data:
+  mosquitto_log:

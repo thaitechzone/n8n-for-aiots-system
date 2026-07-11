@@ -1,0 +1,8 @@
+# Secrets / local config
+.env
+
+# Runtime data (mounted volumes are named volumes; these are bind mounts)
+n8n/files/*
+!n8n/files/.gitkeep
+mosquitto/data/
+mosquitto/log/
